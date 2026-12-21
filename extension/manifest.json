@@ -1,0 +1,53 @@
+{
+  "manifest_version": 2,
+  "name": "__MSG_appName__",
+  "short_name": "Ladybird Web Store",
+  "description": "__MSG_appDescription__",
+  "version": "0.6.0",
+  "default_locale": "en",
+  "author": "Ladybird Web Store contributors",
+  "icons": {
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "{7c9e2a41-5b3d-4e8f-a216-9d04c7b51e63}"
+    }
+  },
+  "permissions": [
+    "management",
+    "downloads",
+    "https://addons.mozilla.org/*",
+    "https://addons.cdn.mozilla.net/*"
+  ],
+  "background": {
+    "scripts": [
+      "src/background/background.bundle.js"
+    ],
+    "persistent": true
+  },
+  "browser_action": {
+    "default_title": "Ladybird Web Store",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://addons.mozilla.org/*"
+      ],
+      "js": [
+        "src/content/amo.bundle.js"
+      ],
+      "css": [
+        "src/content/amo.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "content_security_policy": "script-src 'self'; object-src 'self'"
+}

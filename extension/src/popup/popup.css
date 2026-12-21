@@ -1,0 +1,229 @@
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --fg: #15141a;
+  --muted: #5b5b66;
+  --line: #e7e7ec;
+  --hover: #f3f3f6;
+  --accent: #0061e0;
+  --accent-fg: #ffffff;
+  --ok: #017a40;
+  --error: #c50042;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1f1e25;
+    --fg: #f2f2f5;
+    --muted: #a6a6b0;
+    --line: #34333b;
+    --hover: #2a2930;
+    --accent: #3d8cff;
+    --accent-fg: #ffffff;
+    --ok: #4fd18b;
+    --error: #ff6b8e;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  width: 360px;
+  background: var(--bg);
+  color: var(--fg);
+  font: 13px/1.35 system-ui, sans-serif;
+}
+.lws-popup {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Header and bar have fixed heights so nothing above the list moves. */
+.lws-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.lws-logo {
+  flex: none;
+}
+.lws-header h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.lws-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px;
+}
+.lws-summary {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Keep the space of a hidden "Update all" so the bar never reflows. */
+#update-all[hidden] {
+  display: inline-block;
+  visibility: hidden;
+}
+
+.lws-btn {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.lws-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.lws-btn-primary {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+.lws-btn-ghost {
+  background: transparent;
+  color: var(--accent);
+}
+.lws-btn-ghost:not(:disabled):hover {
+  background: var(--hover);
+}
+
+/* The list keeps a steady height: room for four rows, then it scrolls. */
+.lws-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 6px;
+  height: 224px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+}
+.lws-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 6px;
+  border-radius: 8px;
+}
+.lws-item:hover {
+  background: var(--hover);
+}
+.lws-avatar {
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 13px;
+}
+.lws-avatar.lws-has-icon {
+  color: transparent;
+}
+.lws-icon {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.lws-item-text {
+  flex: 1;
+  min-width: 0;
+}
+.lws-item-name,
+.lws-item-meta {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lws-item-name {
+  font-weight: 600;
+  color: inherit;
+  text-decoration: none;
+}
+a.lws-item-name:hover {
+  text-decoration: underline;
+}
+.lws-item-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+.lws-item-meta.lws-has-update {
+  color: var(--accent);
+}
+.lws-item-meta.lws-note-ok {
+  color: var(--ok);
+}
+.lws-item-meta.lws-note-error {
+  color: var(--error);
+}
+.lws-item-meta.lws-note-info {
+  color: var(--fg);
+}
+.lws-item.lws-disabled .lws-avatar {
+  opacity: 0.45;
+}
+.lws-update-btn {
+  height: 24px;
+}
+.lws-empty {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 0 24px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.lws-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 38px;
+  padding: 0 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.lws-footer a,
+.lws-link-btn {
+  color: var(--accent);
+  text-decoration: none;
+}
+.lws-footer a:hover,
+.lws-link-btn:hover {
+  text-decoration: underline;
+}
+.lws-link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}

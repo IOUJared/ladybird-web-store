@@ -1,0 +1,7 @@
+{
+  "manifest_version": 2,
+  "name": "Ladybird Headless Probe Fixture",
+  "version": "1.0",
+  "description": "Trivial extension for test/ladybird-headless.test.mjs",
+  "background": { "scripts": ["bg.js"], "persistent": true }
+}

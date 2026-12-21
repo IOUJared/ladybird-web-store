@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.build/
+.gauntlet/
+ladybird-patch/
+*.log
+!docs/verification/*.log

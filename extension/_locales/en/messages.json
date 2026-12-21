@@ -1,0 +1,10 @@
+{
+  "appName": {
+    "message": "Ladybird Web Store",
+    "description": "Extension name"
+  },
+  "appDescription": {
+    "message": "Install Firefox add-ons from addons.mozilla.org into Ladybird.",
+    "description": "Extension description"
+  }
+}

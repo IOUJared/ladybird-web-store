@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="stylesheet" href="popup.css" />
+    <title>Ladybird Web Store</title>
+  </head>
+  <body>
+    <main class="lws-popup">
+      <header class="lws-header">
+        <img class="lws-logo" src="../../icons/icon-48.png" alt="" width="20" height="20" />
+        <h1>Web Store</h1>
+        <button id="check-updates" type="button" class="lws-btn lws-btn-ghost">Check for updates</button>
+      </header>
+      <div class="lws-bar">
+        <p id="summary" class="lws-summary" aria-live="polite"></p>
+        <button id="update-all" type="button" class="lws-btn lws-btn-primary" hidden>Update all</button>
+      </div>
+      <ul id="list" class="lws-list">
+        <li class="lws-empty">Loading…</li>
+      </ul>
+      <footer class="lws-footer">
+        <a href="https://addons.mozilla.org/firefox/" target="_blank" rel="noreferrer noopener">Browse add-ons</a>
+        <button id="manage-extensions" type="button" class="lws-link-btn" title="Open about:extensions in a new tab">Manage extensions</button>
+      </footer>
+    </main>
+    <script src="popup.bundle.js"></script>
+  </body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "name": "ladybird-web-store",
+  "version": "0.6.0",
+  "license": "BSD-2-Clause",
+  "private": true,
+  "description": "Add Firefox add-ons from addons.mozilla.org into Ladybird.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "lint": "node scripts/lint.mjs",
+    "build": "node scripts/build.mjs",
+    "build:e2e": "node scripts/build.mjs --e2e",
+    "e2e": "node scripts/e2e.mjs",
+    "sync-source": "node scripts/build.mjs --sync-source",
+    "check-source": "node scripts/build.mjs --sync-source --check"
+  }
+}
