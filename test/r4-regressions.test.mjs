@@ -99,3 +99,15 @@ test("patched rejections: retryable semantics per lead decision (item 4)", () =>
   assert.equal(describeInstallRejection(null).code, "install-failed");
   assert.equal(describeInstallRejection("").retryable, true);
 });
+
+test("analyzeProgress: percent and label while downloading, then analyzing", async () => {
+  const { analyzeProgress } = await import("../extension/src/lib/amo-url.js");
+  assert.deepEqual(analyzeProgress({ phase: "download", received: 3_100_000, total: 28_700_000 }), {
+    percent: 10, label: "Downloading 3.1 of 28.7 MB…",
+  });
+  assert.deepEqual(analyzeProgress({ phase: "download", received: 0, total: 0 }), { percent: 0, label: "Downloading…" });
+  assert.deepEqual(analyzeProgress({ phase: "download", received: 5, total: null }), { percent: null, label: "Downloading…" });
+  assert.equal(analyzeProgress({ phase: "download", received: 99, total: 10 }).percent, 100, "clamped");
+  assert.deepEqual(analyzeProgress({ phase: "analyze" }), { percent: 100, label: "Analyzing the add-on's code…" });
+  assert.deepEqual(analyzeProgress(null), { percent: null, label: "Checking compatibility…" });
+});

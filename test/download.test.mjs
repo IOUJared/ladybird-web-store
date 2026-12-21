@@ -210,3 +210,29 @@ test("download: timeout fallback revokes and resolves", async () => {
   assert.equal(revoked, true);
   assert.equal(typeof listener, "function");
 });
+
+test("download: onProgress reports bytes received against the expected size", async () => {
+  const bytes = new TextEncoder().encode("0123456789abcdef");
+  const seen = [];
+  const result = await fetchVerifiedXpiBytes(deps({
+    url: FILE_URL,
+    expectedSize: bytes.length,
+    expectedHash: `sha256:${sha256(bytes)}`,
+    fetchFn: async () => fakeResponse({ chunks: [bytes.subarray(0, 5), bytes.subarray(5, 11), bytes.subarray(11)] }),
+    onProgress: (received, total) => seen.push([received, total]),
+  }));
+  assert.deepEqual(result.bytes, bytes);
+  assert.deepEqual(seen, [[5, 16], [11, 16], [16, 16]]);
+});
+
+test("download: a throwing onProgress never breaks the download", async () => {
+  const bytes = new TextEncoder().encode("abc");
+  const result = await fetchVerifiedXpiBytes(deps({
+    url: FILE_URL,
+    expectedSize: bytes.length,
+    expectedHash: `sha256:${sha256(bytes)}`,
+    fetchFn: async () => fakeResponse({ chunks: [bytes] }),
+    onProgress: () => { throw new Error("listener bug"); },
+  }));
+  assert.deepEqual(result.bytes, bytes);
+});

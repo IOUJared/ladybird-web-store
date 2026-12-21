@@ -22,6 +22,14 @@ function codedError(code, message, extra = {}) {
   return Object.assign(new Error(message), { code, ...extra });
 }
 
+// Progress is informational: a failing listener never fails the download.
+function reportProgress(onProgress, received, total) {
+  if (typeof onProgress !== "function") return;
+  try {
+    onProgress(received, Number.isSafeInteger(total) && total >= 0 ? total : null);
+  } catch { /* ignore */ }
+}
+
 /**
  * Read a fetch Response body with a hard cap, aborting mid-stream.
  * Throws code "too-large" as soon as the running total exceeds
@@ -29,7 +37,7 @@ function codedError(code, message, extra = {}) {
  * controller so buffered memory stays bounded by the cap, not by
  * whatever the origin feels like sending (round-1 attacker F8).
  */
-export async function readResponseBytesCapped(response, { maxBytes, controller, expectedSize = null } = {}) {
+export async function readResponseBytesCapped(response, { maxBytes, controller, expectedSize = null, onProgress = null } = {}) {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
     throw codedError("bad-cap", "a valid size cap is required");
   }
@@ -56,6 +64,7 @@ export async function readResponseBytesCapped(response, { maxBytes, controller, 
           throw codedError("too-large", "File is too large to install safely");
         }
         chunks.push(value);
+        reportProgress(onProgress, total, expectedSize);
       }
     } finally {
       try { reader.releaseLock?.(); } catch { /* already released */ }
@@ -80,7 +89,8 @@ export async function readResponseBytesCapped(response, { maxBytes, controller, 
  * Fetch an XPI from `url` and verify it end-to-end.
  * deps: { fetchFn, validateUrl(url)->href|null, digestHex(bytes)->Promise<string>,
  *         maxBytes, expectedSize?, expectedHash? ("sha256:<hex>" or bare hex),
- *         timeoutMs?, setTimeoutFn?, clearTimeoutFn? }
+ *         timeoutMs?, setTimeoutFn?, clearTimeoutFn?,
+ *         onProgress?(receivedBytes, totalBytes|null) }
  * Returns { bytes, hash (lowercase hex), finalUrl }.
  */
 export async function fetchVerifiedXpiBytes({
@@ -94,6 +104,7 @@ export async function fetchVerifiedXpiBytes({
   timeoutMs = 120000,
   setTimeoutFn = setTimeout,
   clearTimeoutFn = clearTimeout,
+  onProgress = null,
 } = {}) {
   if (typeof fetchFn !== "function") throw codedError("bad-deps", "fetchFn is required");
   if (typeof validateUrl !== "function") throw codedError("bad-deps", "validateUrl is required");
@@ -128,7 +139,8 @@ export async function fetchVerifiedXpiBytes({
     if (Number.isSafeInteger(expectedSize) && expectedSize >= 0 && Number.isSafeInteger(declared) && declared > expectedSize) {
       throw codedError("size-mismatch", "Downloaded size exceeds AMO's record");
     }
-    const bytes = await readResponseBytesCapped(response, { maxBytes, controller, expectedSize });
+    const total = Number.isSafeInteger(expectedSize) && expectedSize >= 0 ? expectedSize : declared;
+    const bytes = await readResponseBytesCapped(response, { maxBytes, controller, expectedSize, onProgress: (received) => reportProgress(onProgress, received, total) });
     if (expectedSize !== null && bytes.length !== expectedSize) {
       throw codedError("size-mismatch", "Downloaded size does not match AMO's record");
     }

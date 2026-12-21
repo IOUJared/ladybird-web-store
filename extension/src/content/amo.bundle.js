@@ -193,6 +193,22 @@ function packageSizeLabel(fileSize) {
   return `${(fileSize / 1_000_000).toFixed(1)} MB`;
 }
 
+/**
+ * What the AMO page shows for a progress message of the lws-analyze
+ * port: { phase: "download", received, total } or { phase: "analyze" }.
+ * percent is null when the size is unknown (an indeterminate bar).
+ */
+function analyzeProgress(progress) {
+  if (progress?.phase === "analyze") return { percent: 100, label: "Analyzing the add-on's code…" };
+  if (progress?.phase !== "download") return { percent: null, label: "Checking compatibility…" };
+  const { received, total } = progress;
+  if (!Number.isSafeInteger(total) || !Number.isSafeInteger(received)) return { percent: null, label: "Downloading…" };
+  if (total <= 0) return { percent: 0, label: "Downloading…" };
+  const percent = Math.min(100, Math.max(0, Math.floor((received / total) * 100)));
+  const mb = (n) => (n / 1_000_000).toFixed(1);
+  return { percent, label: `Downloading ${mb(Math.min(received, total))} of ${mb(total)} MB…` };
+}
+
 /** Hosts a downloaded XPI may legitimately come from (after redirects). */
 const DOWNLOAD_HOSTS = new Set([
   "addons.mozilla.org",
@@ -557,6 +573,72 @@ if (!globalThis.__lwsContentInjected) {
     return attempt();
   }
 
+  // Runs analyzeAddon over the background's "lws-analyze" port, which
+  // reports download progress before the result. If the port closes
+  // without a result (for example on a cold start), falls back to a
+  // plain message without progress.
+  function lwsAnalyze(message, onProgress) {
+    const api = globalThis.browser?.runtime;
+    if (!api || typeof api.connect !== "function") return lwsSend(message);
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const fallback = () => {
+        if (settled) return;
+        settled = true;
+        lwsSend(message).then(resolve, reject);
+      };
+      let port;
+      try {
+        port = api.connect({ name: "lws-analyze" });
+      } catch {
+        fallback();
+        return;
+      }
+      port.onMessage.addListener((m) => {
+        if (m?.kind === "progress") {
+          try { onProgress(m); } catch { /* display only */ }
+        } else if (m?.kind === "result" && !settled) {
+          settled = true;
+          resolve(m.response);
+        }
+      });
+      port.onDisconnect.addListener(fallback);
+      try {
+        port.postMessage(message);
+      } catch {
+        fallback();
+      }
+    });
+  }
+
+  // A progress bar with a label; percent null shows a moving bar.
+  function lwsProgressBar() {
+    const wrap = lwsEl("div", "lws-progress");
+    const label = lwsEl("div", "lws-progress-label", "Checking compatibility…");
+    const track = lwsEl("div", "lws-progress-track");
+    const fill = lwsEl("div", "lws-progress-fill");
+    track.setAttribute("role", "progressbar");
+    track.setAttribute("aria-valuemin", "0");
+    track.setAttribute("aria-valuemax", "100");
+    track.append(fill);
+    wrap.append(label, track);
+    const set = (progress) => {
+      const { percent, label: text } = analyzeProgress(progress);
+      label.textContent = text;
+      if (percent === null) {
+        track.classList.add("lws-progress-indeterminate");
+        track.removeAttribute("aria-valuenow");
+        fill.style.width = "";
+      } else {
+        track.classList.remove("lws-progress-indeterminate");
+        track.setAttribute("aria-valuenow", String(percent));
+        fill.style.width = `${percent}%`;
+      }
+    };
+    set(null);
+    return { element: wrap, set };
+  }
+
   function lwsHideNags() {
     for (const el of lwsDoc.querySelectorAll(".GetFirefoxBanner")) {
       el.classList.add("lws-hidden");
@@ -750,13 +832,28 @@ if (!globalThis.__lwsContentInjected) {
     // explicit button so viewing a page never silently downloads
     // a big XPI.
     const lwsFillBadge = async () => {
-      const analysis = await lwsSend({
-        type: "analyzeAddon",
-        identifier: parsed.slug,
-        locale: parsed.locale,
-      });
+      const progress = lwsProgressBar();
+      badge.textContent = "";
+      badge.className = "lws-badge";
+      badge.hidden = false;
+      badge.append(progress.element);
+      let analysis;
+      try {
+        analysis = await lwsAnalyze(
+          { type: "analyzeAddon", identifier: parsed.slug, locale: parsed.locale },
+          (m) => { if (generation === lwsGeneration) progress.set(m); },
+        );
+      } catch (error) {
+        if (generation === lwsGeneration) progress.element.remove();
+        throw error;
+      }
       if (generation !== lwsGeneration) return;
-      if (!analysis?.ok) return;
+      progress.element.remove();
+      if (!analysis?.ok) {
+        badge.textContent = analysis?.error?.message ?? "Could not check compatibility.";
+        badge.className = "lws-badge lws-badge-error";
+        throw new Error("analysis failed");
+      }
       const report = analysis.report;
       const scanIncomplete =
         report.scanComplete === false || (report.gaps ?? []).some((g) => g.kind === "scan-incomplete");
@@ -843,17 +940,22 @@ if (!globalThis.__lwsContentInjected) {
       // Decimal MB via the shared lib helper: the same unit the
       // AUTO_ANALYZE_MAX_BYTES threshold is defined in.
       const sizeLabel = packageSizeLabel(info.fileSize) ?? "an unknown size";
-      const checkBtn = lwsEl("button", "lws-check-btn", `Check compatibility (downloads ${sizeLabel} from AMO)`);
+      const checkBtn = lwsEl("button", "lws-check-btn", "Check compatibility");
       checkBtn.type = "button";
+      const note = lwsEl("div", "lws-check-note", `Downloads ${sizeLabel} from AMO to scan the add-on.`);
       checkBtn.onclick = () => {
-        checkBtn.disabled = true;
-        checkBtn.textContent = "Checking…";
-        lwsFillBadge().catch(() => { checkBtn.disabled = false; });
+        lwsFillBadge().catch(() => {
+          if (generation !== lwsGeneration) return;
+          const retry = lwsEl("button", "lws-check-btn", "Try again");
+          retry.type = "button";
+          retry.onclick = () => { retry.remove(); lwsFillBadge().catch(() => {}); };
+          badge.append(" ", retry);
+        });
       };
       badge.textContent = "";
       badge.className = "lws-badge";
       badge.hidden = false;
-      badge.append(checkBtn);
+      badge.append(checkBtn, note);
     }
   }
 

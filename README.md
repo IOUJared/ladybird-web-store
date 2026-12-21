@@ -41,9 +41,10 @@ npm run build     # writes dist/ladybird-web-store.xpi and dist/extension/
 2. Under the button, a compatibility badge reports whether the add-on works in
    Ladybird, works partly (and which APIs are missing), or cannot run.
    Analysis runs automatically only for packages up to 15 MB
-   (15,000,000 bytes — decimal MB, the unit in the button text); larger ones
-   show a “Check compatibility (downloads N MB from AMO)” button instead, so
-   merely viewing a page never downloads a big package.
+   (15,000,000 bytes, decimal MB, the unit shown under the button); larger ones
+   show a **Check compatibility** button with the download size under it, so
+   merely viewing a page never downloads a big package. While a check runs, a
+   progress bar shows the download and then the analysis.
 3. Click **Add to Ladybird**:
    - **Patched Ladybird:** we hand Ladybird the AMO file URL + its SHA-256
      (`management.install`); Ladybird's own install prompt opens and its signature

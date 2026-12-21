@@ -192,6 +192,22 @@ export function packageSizeLabel(fileSize) {
   return `${(fileSize / 1_000_000).toFixed(1)} MB`;
 }
 
+/**
+ * What the AMO page shows for a progress message of the lws-analyze
+ * port: { phase: "download", received, total } or { phase: "analyze" }.
+ * percent is null when the size is unknown (an indeterminate bar).
+ */
+export function analyzeProgress(progress) {
+  if (progress?.phase === "analyze") return { percent: 100, label: "Analyzing the add-on's code…" };
+  if (progress?.phase !== "download") return { percent: null, label: "Checking compatibility…" };
+  const { received, total } = progress;
+  if (!Number.isSafeInteger(total) || !Number.isSafeInteger(received)) return { percent: null, label: "Downloading…" };
+  if (total <= 0) return { percent: 0, label: "Downloading…" };
+  const percent = Math.min(100, Math.max(0, Math.floor((received / total) * 100)));
+  const mb = (n) => (n / 1_000_000).toFixed(1);
+  return { percent, label: `Downloading ${mb(Math.min(received, total))} of ${mb(total)} MB…` };
+}
+
 /** Hosts a downloaded XPI may legitimately come from (after redirects). */
 export const DOWNLOAD_HOSTS = new Set([
   "addons.mozilla.org",

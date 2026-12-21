@@ -149,3 +149,105 @@
   font-size: 12px;
   color: #15141a;
 }
+
+.lws-check-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  appearance: none;
+  border: 2px solid #0060df;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #0060df;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 7px 16px;
+  cursor: pointer;
+}
+
+.lws-check-btn::before {
+  content: "\2713";
+  font-size: 13px;
+}
+
+.lws-check-btn:hover:not(:disabled) {
+  background: #0060df;
+  color: #ffffff;
+}
+
+.lws-check-note {
+  margin-top: 4px;
+  font-size: 12px;
+  color: inherit;
+  opacity: 0.75;
+}
+
+.lws-progress {
+  max-width: 320px;
+}
+
+.lws-progress-label {
+  font-size: 12px;
+  color: inherit;
+  margin-bottom: 4px;
+}
+
+.lws-progress-track {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(128, 128, 140, 0.35);
+  overflow: hidden;
+}
+
+.lws-progress-fill {
+  height: 100%;
+  width: 0;
+  border-radius: 4px;
+  background: #0060df;
+  transition: width 0.15s linear;
+}
+
+.lws-progress-indeterminate .lws-progress-fill {
+  position: absolute;
+  width: 35%;
+  animation: lws-progress-slide 1.1s ease-in-out infinite;
+}
+
+@keyframes lws-progress-slide {
+  from { left: -35%; }
+  to { left: 100%; }
+}
+
+/* AMO follows the system color scheme; keep the badge readable on its
+   dark theme. */
+@media (prefers-color-scheme: dark) {
+  .lws-badge,
+  .lws-card-status {
+    color: #fbfbfe;
+  }
+
+  .lws-badge-ok {
+    color: #54ffbd;
+  }
+
+  .lws-badge-error {
+    color: #ff848b;
+  }
+
+  .lws-convert-warn {
+    color: #ffd567;
+  }
+
+  .lws-panel {
+    background: #2b2a33;
+    border-color: #52525e;
+    color: #fbfbfe;
+  }
+
+  .lws-code {
+    background: #1c1b22;
+    border-color: #52525e;
+  }
+}

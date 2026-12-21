@@ -1,6 +1,6 @@
 {
   "name": "ladybird-web-store",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "license": "BSD-2-Clause",
   "private": true,
   "description": "Add Firefox add-ons from addons.mozilla.org into Ladybird.",

@@ -70,7 +70,7 @@ function loadBackground({ bytes, patched = false, patchedError = null, hashOverr
   const addonJson = addonJsonFor(bytes, { hashOverride, type });
   const records = {
     downloads: [], patched: [], blobs: [], events: [],
-    messageListeners: [], changedListeners: new Set(),
+    messageListeners: [], connectListeners: [], changedListeners: new Set(),
     fileFetches: 0, apiFetches: 0,
   };
   let nextDownloadId = 0;
@@ -90,6 +90,7 @@ function loadBackground({ bytes, patched = false, patchedError = null, hashOverr
     runtime: {
       id: SELF_ID,
       onMessage: { addListener: (fn) => records.messageListeners.push(fn) },
+      onConnect: { addListener: (fn) => records.connectListeners.push(fn) },
       getURL: (p) => `moz-extension://test-uuid/${p}`,
     },
     management: {
@@ -181,7 +182,35 @@ function loadBackground({ bytes, patched = false, patchedError = null, hashOverr
       records.messageListeners[0](inRealm, sender, resolve);
     });
   }
-  return { records, call, contentSender, popupSender, addonJson };
+  // A runtime.connect port as Ladybird gives it to onConnect: the page's
+  // messages arrive through onMessage, the background's are recorded.
+  function connect(name, sender, message) {
+    const posted = [];
+    const messageListeners = [];
+    let disconnected = false;
+    const port = vm.runInContext("({})", sandbox);
+    Object.assign(port, {
+      name,
+      sender,
+      postMessage: (m) => posted.push(JSON.parse(JSON.stringify(m))),
+      disconnect: () => { disconnected = true; },
+      onMessage: { addListener: (fn) => messageListeners.push(fn) },
+      onDisconnect: { addListener: () => {} },
+    });
+    for (const fn of records.connectListeners) fn(port);
+    if (message !== undefined) {
+      const inRealm = vm.runInContext(`JSON.parse(${JSON.stringify(JSON.stringify(message))})`, sandbox);
+      for (const fn of messageListeners) fn(inRealm, port);
+    }
+    const done = async () => {
+      for (let i = 0; i < 200 && !posted.some((m) => m.kind === "result"); i++) {
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      return { posted, disconnected };
+    };
+    return { posted, done, listening: () => messageListeners.length > 0 };
+  }
+  return { records, call, connect, contentSender, popupSender, addonJson };
 }
 
 test("background: sender checks fail closed on id mismatch (must-fix #2 / attacker F7)", async () => {
@@ -542,4 +571,36 @@ test("background: a cancelled prompt for a converted install is reported as canc
   const res = await call({ type: "installAddon", identifier: "test-addon", converted: true }, contentSender);
   assert.equal(res.ok, false);
   assert.equal(res.error.code, "install-cancelled");
+});
+
+// --- analysis with progress over a port -----------------------------------
+test("background: the lws-analyze port streams download progress, then the result", async () => {
+  const bytes = await partialFiles();
+  const { connect, contentSender } = loadBackground({ bytes });
+  const port = connect("lws-analyze", contentSender, { type: "analyzeAddon", identifier: "test-addon" });
+  const { posted, disconnected } = await port.done();
+  const progress = posted.filter((m) => m.kind === "progress");
+  assert.ok(progress.length >= 2, JSON.stringify(posted));
+  const downloads = progress.filter((m) => m.phase === "download");
+  assert.ok(downloads.length >= 1);
+  assert.equal(downloads.at(-1).received, bytes.length);
+  assert.equal(downloads.at(-1).total, bytes.length);
+  assert.ok(progress.some((m) => m.phase === "analyze"), "analyze phase announced");
+  const result = posted.find((m) => m.kind === "result");
+  assert.equal(result.response.ok, true);
+  assert.equal(result.response.report.verdict, "partial");
+  assert.equal(disconnected, true);
+});
+
+test("background: the lws-analyze port refuses other senders and messages", async () => {
+  const bytes = await partialFiles();
+  const { connect, records, popupSender, contentSender } = loadBackground({ bytes });
+  const fromPopup = await connect("lws-analyze", popupSender, { type: "analyzeAddon", identifier: "test-addon" }).done();
+  assert.equal(fromPopup.posted.at(-1).response.error.code, "forbidden-sender");
+  const evil = await connect("lws-analyze", { id: "evil", url: contentSender.url }, { type: "analyzeAddon", identifier: "test-addon" }).done();
+  assert.equal(evil.posted.at(-1).response.error.code, "forbidden-sender");
+  const wrongType = await connect("lws-analyze", contentSender, { type: "installAddon", identifier: "test-addon" }).done();
+  assert.equal(wrongType.posted.at(-1).response.error.code, "invalid-message");
+  assert.equal(records.fileFetches, 0, "nothing was downloaded");
+  assert.equal(connect("other-port", contentSender).listening(), false, "other ports are left alone");
 });

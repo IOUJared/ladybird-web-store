@@ -144,8 +144,9 @@ async function sha256Hex(bytes) {
 // size + SHA-256 against the AMO record. Used for analysis, for the
 // signed stock install, and before conversion — an unverified URL
 // is never handed to downloads.download (round-2 must-fix #1).
-async function fetchVerifiedAddon(addon) {
+async function fetchVerifiedAddon(addon, { onProgress = null } = {}) {
   return fetchVerifiedXpiBytes({
+    onProgress,
     url: addon.currentVersion.file.url,
     expectedSize: addon.currentVersion.file.size,
     expectedHash: addon.currentVersion.file.hash,
@@ -157,8 +158,8 @@ async function fetchVerifiedAddon(addon) {
   });
 }
 
-async function fetchXpiBytes(addon) {
-  const verified = await fetchVerifiedAddon(addon);
+async function fetchXpiBytes(addon, options) {
+  const verified = await fetchVerifiedAddon(addon, options);
   return verified.bytes;
 }
 
@@ -254,7 +255,7 @@ async function handleGetAddonState(payload) {
   };
 }
 
-async function analyzeFetchedAddon(addon) {
+async function analyzeFetchedAddon(addon, { onProgress = null } = {}) {
   const key = `${addon.slug}@${addon.currentVersion.version}`;
   const cached = analyzeCache.get(key);
   if (cached) {
@@ -263,7 +264,10 @@ async function analyzeFetchedAddon(addon) {
     analyzeCache.set(key, cached);
     return cached;
   }
-  const bytes = await fetchXpiBytes(addon);
+  const bytes = await fetchXpiBytes(addon, {
+    onProgress: onProgress && ((received, total) => onProgress({ phase: "download", received, total })),
+  });
+  onProgress?.({ phase: "analyze" });
   const report = await analyzeXpi(bytes, { inflate: browserInflate });
   if (analyzeCache.size >= 20) analyzeCache.delete(analyzeCache.keys().next().value);
   analyzeCache.set(key, report);
@@ -285,13 +289,13 @@ async function unsignedInstallsAllowed() {
   }
 }
 
-async function handleAnalyzeAddon(payload) {
+async function handleAnalyzeAddon(payload, { onProgress = null } = {}) {
   const addon = await fetchAddon(payload.identifier, payload.locale);
   const gate = gateAddon(addon);
   if (!gate.installable) {
     return { ok: true, report: { verdict: "unsupported", gaps: [{ kind: "gate", detail: gate.reason }], notes: [], apisUsed: [], permissions: [], manifestVersion: null, scanComplete: true } };
   }
-  const [report, allowUnsigned] = await Promise.all([analyzeFetchedAddon(addon), unsignedInstallsAllowed()]);
+  const [report, allowUnsigned] = await Promise.all([analyzeFetchedAddon(addon, { onProgress }), unsignedInstallsAllowed()]);
   return {
     ok: true,
     allowUnsigned,
@@ -605,6 +609,18 @@ async function handleGetCapabilities() {
   return { ok: true, capabilities: { patchedInstall: hasPatchedInstall } };
 }
 
+function handlerErrorResponse(error, type) {
+  bgLog("handler error", error?.code ?? error?.message ?? String(error));
+  if (error?.code) {
+    return errorResponse(error.code, error.message, error.retryable === true);
+  }
+  if (type === "installAddon") {
+    const mapped = describeInstallRejection(error);
+    return errorResponse(mapped.code, mapped.message, mapped.retryable);
+  }
+  return errorResponse("internal", "Something went wrong. Please try again.");
+}
+
 // --- router (registered synchronously) ---------------------------------
 globalThis.browser?.runtime?.onMessage?.addListener((message, sender, sendResponse) => {
   const promise = (async () => {
@@ -635,22 +651,56 @@ globalThis.browser?.runtime?.onMessage?.addListener((message, sender, sendRespon
       case "checkUpdates": return handleCheckUpdates();
       default: return errorResponse("invalid-message", "unknown message type");
     }
-  })().catch((error) => {
-    bgLog("handler error", error?.code ?? error?.message ?? String(error));
-    if (error?.code) {
-      return errorResponse(error.code, error.message, error.retryable === true);
-    }
-    if (message?.type === "installAddon") {
-      const mapped = describeInstallRejection(error);
-      return errorResponse(mapped.code, mapped.message, mapped.retryable);
-    }
-    return errorResponse("internal", "Something went wrong. Please try again.");
-  });
+  })().catch((error) => handlerErrorResponse(error, message?.type));
   if (sendResponse) {
     promise.then(sendResponse);
     return true; // async response
   }
   return promise;
+});
+
+// The AMO page checks compatibility over an "lws-analyze" port, so the
+// background can report download progress before the one result
+// message. The port then closes. Same sender and message checks as the
+// router above.
+const PROGRESS_INTERVAL_MS = 100;
+globalThis.browser?.runtime?.onConnect?.addListener((port) => {
+  if (port?.name !== "lws-analyze") return;
+  let closed = false;
+  port.onDisconnect?.addListener?.(() => { closed = true; });
+  const post = (message) => {
+    if (closed) return;
+    try { port.postMessage(message); } catch { closed = true; }
+  };
+  const finish = (response) => {
+    post({ kind: "result", response });
+    if (!closed) {
+      closed = true;
+      try { port.disconnect(); } catch { /* already closed */ }
+    }
+  };
+  port.onMessage.addListener((message) => {
+    const validated = validateMessage(message);
+    if (!validated.ok || validated.type !== "analyzeAddon") {
+      finish(errorResponse("invalid-message", validated.ok ? "only analyzeAddon is accepted on this port" : validated.error));
+      return;
+    }
+    if (!isContentSender(port.sender)) {
+      finish(errorResponse("forbidden-sender", "This message is only accepted from the AMO content script"));
+      return;
+    }
+    let lastPost = 0;
+    const onProgress = (progress) => {
+      const now = Date.now();
+      const last = progress.phase === "download" && progress.received === progress.total;
+      if (progress.phase === "download" && !last && now - lastPost < PROGRESS_INTERVAL_MS) return;
+      lastPost = now;
+      post({ kind: "progress", ...progress });
+    };
+    handleAnalyzeAddon(validated.payload, { onProgress })
+      .catch((error) => handlerErrorResponse(error, validated.type))
+      .then(finish);
+  });
 });
 
 bgLog("background started", { patchedInstall: typeof globalThis.browser?.management?.install === "function" });
